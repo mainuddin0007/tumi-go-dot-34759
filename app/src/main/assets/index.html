@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Go Cyber Runner - HTML5 Game Engine</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            max-height: 800px;
+            background: linear-gradient(to bottom, #1e1b4b, #311042);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #06b6d4;
+        }
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            text-align: center;
+            padding: 20px;
+            backdrop-filter: blur(5px);
+            transition: opacity 0.3s ease;
+        }
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            color: #38bdf8;
+            text-shadow: 0 0 15px rgba(56, 189, 248, 0.5);
+        }
+        p {
+            font-size: 16px;
+            margin-bottom: 25px;
+            color: #94a3b8;
+        }
+        .btn {
+            background: linear-gradient(135deg, #06b6d4, #3b82f6);
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(6, 182, 212, 0.4);
+        }
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="ui-layer">
+        <div class="hud">
+            <div id="scoreDisplay">স্কোর: 0</div>
+            <div id="highScoreDisplay">হাই-স্কোর: 0</div>
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="screen">
+        <h1>GO CYBER RUNNER</h1>
+        <p>টেকনিক্যাল আর্কিটেকচার ইঞ্জিন ডেমো</p>
+        <button class="btn" onclick="startGame()">গেম শুরু করুন</button>
+        <div class="controls-hint">টাচ করুন বা স্ক্রিন ট্যাপ করে জাম্প করুন</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="screen hidden">
+        <h1>গেম ওভার!</h1>
+        <p id="finalScoreText">আপনার স্কোর: ০</p>
+        <button class="btn" onclick="startGame()">আবার খেলুন</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Resize canvas to container
+    function resizeCanvas() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Game States
+    let gameState = 'START'; // START, PLAYING, GAMEOVER
+    let score = 0;
+    let highScore = localStorage.getItem('go_cyber_highscore') || 0;
+    document.getElementById('highScoreDisplay').innerText = `হাই-স্কোর: ${highScore}`;
+
+    // Game Objects
+    let player = {
+        x: 50,
+        y: canvas.height - 150,
+        width: 40,
+        height: 50,
+        vy: 0,
+        gravity: 0.8,
+        jumpPower: -13,
+        isGrounded: false,
+        color: '#38bdf8'
+    };
+
+    let obstacles = [];
+    let gameSpeed = 5;
+    let spawnTimer = 0;
+    let spawnInterval = 90; // frames
+
+    // Touch and Keyboard Controls
+    function handleAction() {
+        if (gameState === 'PLAYING') {
+            if (player.isGrounded) {
+                player.vy = player.jumpPower;
+                player.isGrounded = false;
+            }
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            handleAction();
+        }
+    });
+
+    canvas.addEventListener('pointerdown', () => {
+        handleAction();
+    });
+
+    function startGame() {
+        document.getElementById('startScreen').classList.add('hidden');
+        document.getElementById('gameOverScreen').classList.add('hidden');
+        score = 0;
+        gameSpeed = 5;
+        obstacles = [];
+        player.y = canvas.height - 150;
+        player.vy = 0;
+        gameState = 'PLAYING';
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        if (score > highScore) {
+            highScore = Math.floor(score);
+            localStorage.setItem('go_cyber_highscore', highScore);
+            document.getElementById('highScoreDisplay').innerText = `হাই-স্কোর: ${highScore}`;
+        }
+        document.getElementById('finalScoreText').innerText = `আপনার স্কোর: ${Math.floor(score)}`;
+        document.getElementById('gameOverScreen').classList.remove('hidden');
+    }
+
+    // Update Game Logic (60 FPS)
+    function update() {
+        if (gameState !== 'PLAYING') return;
+
+        // Score increment
+        score += 0.1;
+        document.getElementById('scoreDisplay').innerText = `স্কোর: ${Math.floor(score)}`;
+
+        // Increase difficulty over time
+        gameSpeed = 5 + Math.floor(score / 50) * 0.5;
+
+        // Player physics
+        player.vy += player.gravity;
+        player.y += player.vy;
+
+        const floorY = canvas.height - 100;
+        if (player.y + player.height >= floorY) {
+            player.y = floorY - player.height;
+            player.vy = 0;
+            player.isGrounded = true;
+        }
+
+        // Obstacle spawning
+        spawnTimer++;
+        if (spawnTimer >= spawnInterval) {
+            spawnTimer = 0;
+            const obsHeight = 40 + Math.random() * 40;
+            obstacles.push({
+                x: canvas.width,
+                y: floorY - obsHeight,
+                width: 25,
+                height: obsHeight,
+                color: '#f43f5e'
+            });
+            // Randomize next spawn interval
+            spawnInterval = Math.max(50, 90 - Math.floor(score / 2));
+        }
+
+        // Update obstacles
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            obstacles[i].x -= gameSpeed;
+
+            // Collision detection (AABB)
+            if (
+                player.x < obstacles[i].x + obstacles[i].width &&
+                player.x + player.width > obstacles[i].x &&
+                player.y < obstacles[i].y + obstacles[i].height &&
+                player.y + player.height > obstacles[i].y
+            ) {
+                gameOver();
+            }
+
+            // Remove off-screen obstacles
+            if (obstacles[i].x + obstacles[i].width < 0) {
+                obstacles.splice(i, 1);
+            }
+        }
+    }
+
+    // Render Graphics
+    function draw() {
+        // Clear screen
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const floorY = canvas.height - 100;
+
+        // Draw Background grid lines (Cyberpunk style)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < canvas.width; x += 40) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, floorY);
+            ctx.stroke();
+        }
+
+        // Draw Floor
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, floorY, canvas.width, canvas.height - floorY);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(0, floorY, canvas.width, 4);
+
+        // Draw Player
+        ctx.fillStyle = player.color;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#38bdf8';
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+
+        // Draw Obstacles
+        for (let obs of obstacles) {
+            ctx.fillStyle = obs.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#f43f5e';
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+        }
+
+        ctx.shadowBlur = 0; // Reset shadow
+    }
+
+    // Main Game Loop (60 FPS)
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // Start loop
+    loop();
+</script>
+
+</body>
+</html>
